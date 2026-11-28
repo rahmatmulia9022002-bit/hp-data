@@ -1,0 +1,8 @@
+{
+  "name": "Remix hp katalog",
+  "description": "Aplikasi katalog harga HP \u0026 reseller, database kontak \u0026 aktivitas jual beli, serta rekap penjualan, biaya operasional, dan buku kas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
