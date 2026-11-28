@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "studio.ai.remix_hp_katalog_6717.twa",
+        "sha256_cert_fingerprints": ["AC:43:9D:C6:40:E2:F1:D7:EF:32:FB:85:ED:41:15:15:15:ED:B9:F4:7F:02:1E:3D:D7:8A:ED:9E:57:DE:EC:2F"]
+      }
+    }]
