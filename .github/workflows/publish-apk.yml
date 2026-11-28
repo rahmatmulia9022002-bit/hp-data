@@ -1,0 +1,94 @@
+name: Publish Prebuilt Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'apk-distribution/app-debug.apk'
+      - 'apk-distribution/app-debug.apk.sha256'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify APK file, checksum, and archive integrity
+        id: verify
+        run: |
+          APK_FILE="apk-distribution/app-debug.apk"
+          SHA_FILE="apk-distribution/app-debug.apk.sha256"
+
+          if [ ! -s "$APK_FILE" ]; then
+            echo "::error::Berkas $APK_FILE tidak ditemukan atau berukuran 0 byte."
+            exit 1
+          fi
+
+          if [ ! -s "$SHA_FILE" ]; then
+            echo "::error::Berkas $SHA_FILE tidak ditemukan atau kosong."
+            exit 1
+          fi
+
+          (cd apk-distribution && sha256sum -c app-debug.apk.sha256)
+          unzip -tq "$APK_FILE"
+
+          APK_SIZE_BYTES=$(stat -c%s "$APK_FILE")
+          APK_SIZE_MB=$(awk "BEGIN {printf \"%.2f MB\", $APK_SIZE_BYTES/1048576}")
+          APK_SHA256=$(awk '{print $1}' "$SHA_FILE")
+
+          echo "size_bytes=$APK_SIZE_BYTES" >> "$GITHUB_OUTPUT"
+          echo "size_mb=$APK_SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release and upload APK
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG_NAME="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          RELEASE_TITLE="Buku HP Debug APK #${GITHUB_RUN_NUMBER}"
+
+          gh release create "$TAG_NAME" \
+            "apk-distribution/app-debug.apk#app-debug.apk" \
+            --title "$RELEASE_TITLE" \
+            --notes "Prebuilt debug APK (com.bukuhp.katalogkas). SHA-256: ${{ steps.verify.outputs.sha256 }}" \
+            --latest
+
+          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
+          DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk"
+
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+          echo "direct_url=$DIRECT_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Write workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Android APK Release Summary"
+            echo ""
+            if [ "${{ job.status }}" = "success" ] || [ -n "${{ steps.release.outputs.tag_name }}" ]; then
+              echo "- **Status:** Published"
+              echo "- **Application:** Buku HP"
+              echo "- **Application ID:** \`com.bukuhp.katalogkas\`"
+              echo "- **Release Tag:** \`${{ steps.release.outputs.tag_name }}\`"
+              echo "- **APK Size:** ${{ steps.verify.outputs.size_mb }} (${{ steps.verify.outputs.size_bytes }} bytes)"
+              echo "- **SHA-256:** \`${{ steps.verify.outputs.sha256 }}\`"
+              echo "- **GitHub Release:** ${{ steps.release.outputs.release_url }}"
+              echo "- **Direct Download URL:** ${{ steps.release.outputs.direct_url }}"
+            else
+              echo "- **Status:** Failed"
+              echo "- Periksa log langkah validasi APK atau pastikan permission Actions pada repositori mengizinkan \`contents: write\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
